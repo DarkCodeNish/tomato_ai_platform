@@ -1,0 +1,46 @@
+services:
+  postgres:
+    restart: unless-stopped
+
+  redis:
+    restart: unless-stopped
+
+  gateway:
+    env_file:
+      - .env
+    environment:
+      ENABLE_EVAL_HOOKS: "false"
+      APP_ENV: production
+    restart: unless-stopped
+
+  control-plane:
+    env_file:
+      - .env
+    environment:
+      ENABLE_EVAL_HOOKS: "false"
+      APP_ENV: production
+    restart: unless-stopped
+
+  trace-worker:
+    env_file:
+      - .env
+    environment:
+      APP_ENV: production
+    restart: unless-stopped
+
+  eval-runner:
+    env_file:
+      - .env
+    environment:
+      APP_ENV: production
+    restart: unless-stopped
+
+  refund-agent:
+    env_file:
+      - .env
+    environment:
+      APP_ENV: production
+    restart: unless-stopped
+
+  frontend:
+    restart: unless-stopped

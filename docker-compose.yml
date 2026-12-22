@@ -1,0 +1,176 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: tomato-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-tomato_ai}
+      POSTGRES_USER: ${POSTGRES_USER:-tomato}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-tomato_dev_password}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-tomato} -d ${POSTGRES_DB:-tomato_ai}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: tomato-redis
+    command: redis-server --appendonly yes
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  migrate:
+    build:
+      context: .
+      dockerfile: services/Dockerfile.python
+    container_name: tomato-migrate
+    env_file:
+      - .env.example
+    command: alembic upgrade head
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  gateway:
+    build:
+      context: .
+      dockerfile: services/Dockerfile.python
+    container_name: tomato-gateway
+    env_file:
+      - .env.example
+    command: uvicorn services.gateway.app.main:app --host 0.0.0.0 --port 8000
+    ports:
+      - "${GATEWAY_PORT:-8000}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  control-plane:
+    build:
+      context: .
+      dockerfile: services/Dockerfile.python
+    container_name: tomato-control-plane
+    env_file:
+      - .env.example
+    command: uvicorn services.control_plane.app.main:app --host 0.0.0.0 --port 8001
+    ports:
+      - "${CONTROL_PLANE_PORT:-8001}:8001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8001/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  trace-worker:
+    build:
+      context: .
+      dockerfile: services/Dockerfile.python
+    container_name: tomato-trace-worker
+    env_file:
+      - .env.example
+    command: uvicorn services.trace_worker.app.main:app --host 0.0.0.0 --port 8002
+    ports:
+      - "${TRACE_WORKER_PORT:-8002}:8002"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8002/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  eval-runner:
+    build:
+      context: .
+      dockerfile: services/Dockerfile.python
+    container_name: tomato-eval-runner
+    env_file:
+      - .env.example
+    command: uvicorn services.eval_runner.app.main:app --host 0.0.0.0 --port 8003
+    ports:
+      - "${EVAL_RUNNER_PORT:-8003}:8003"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8003/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  refund-agent:
+    build:
+      context: .
+      dockerfile: services/Dockerfile.python
+    container_name: tomato-refund-agent
+    env_file:
+      - .env.example
+    command: uvicorn services.refund_agent.app.main:app --host 0.0.0.0 --port 8004
+    ports:
+      - "${REFUND_AGENT_PORT:-8004}:8004"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8004/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: tomato-frontend
+    ports:
+      - "${FRONTEND_PORT:-3000}:3000"
+    depends_on:
+      gateway:
+        condition: service_healthy
+      control-plane:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  redis_data:
