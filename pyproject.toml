@@ -32,3 +32,5 @@ include = ["shared*", "services*"]
 asyncio_mode = "auto"
 testpaths = ["tests"]
 pythonpath = ["."]
+[tool.vercel]
+entrypoint = "services.gateway.app.main:app"
